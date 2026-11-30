@@ -1,0 +1,18 @@
+# Runtime scripts checked by gs-ci scripts/check-gd-perf.py (tools/gd_perf_lint.py).
+# One fnmatch glob per line over tracked paths. Baseline: ci/efficiency/gd-perf.tsv (shrink only).
+addons/gs_leaderboard/core/gs_leaderboard_def.gd
+addons/gs_leaderboard/core/gs_leaderboard_entry.gd
+addons/gs_leaderboard/core/gs_stat_set.gd
+addons/gs_leaderboard/gs_leaderboard_plugin.gd
+addons/gs_leaderboard/net/gs_leaderboard_reporter.gd
+addons/gs_leaderboard/runtime/gs_boards_config.gd
+addons/gs_leaderboard/runtime/gs_leaderboard_manager.gd
+addons/gs_leaderboard/store/gs_leaderboard_sql_schema.gd
+addons/gs_leaderboard/store/gs_leaderboard_store.gd
+addons/gs_leaderboard/store/gs_leaderboard_store_backbone.gd
+addons/gs_leaderboard/store/gs_leaderboard_store_memory.gd
+addons/gs_leaderboard/store/gs_leaderboard_store_sql.gd
+addons/gs_leaderboard/testing/gs_leaderboard_fake_site.gd
+
+# Run once or per event (specs, validation, parsing, serialization), not per frame:
+cold+: ^(from_.*|to_.*|describe.*|specs|cvar_specs|set_cvar|follow_cvars|validate.*|parse_.*|_parse_.*|serialize.*|deserialize.*|save.*|_save.*|open.*|close.*|start.*|stop.*|connect.*|disconnect.*)$
