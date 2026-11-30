@@ -1,4 +1,4 @@
-[![Leaderboard - GameSpice addon](docs/banner.png)](https://moddingcommunity.com/a/23-gs-leaderboard)
+[![Leaderboard - GameSpice addon](https://raw.githubusercontent.com/gamespice-platform/leaderboard/main/docs/banner.png)](https://moddingcommunity.com/a/23-gs-leaderboard)
 
 Leaderboards and player statistics for any Godot game, plus the path from a game server to the TMC website's leaderboards.
 
