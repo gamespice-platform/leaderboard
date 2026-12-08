@@ -4,7 +4,7 @@ Leaderboards and player statistics for any Godot game, plus the path from a game
 
 gs-leaderboard is a [GameSpice](https://gamespice.net) addon, MIT licensed, built with Claude Code and tested by a headless suite (`examples/leaderboard_selftest.tscn`). The games in [Zee's Games](https://zeesgames.com) are built on the GameSpice addons and run on live servers, and several of them post their boards through this one.
 
-## What you get
+## What it does
 
 A board orders one number per player within a scope you choose, such as map, track and style. "Fastest time on surf_beginner", "most kills this week" and "highest score" are one thing with different settings.
 
@@ -14,9 +14,14 @@ A board orders one number per player within a scope you choose, such as map, tra
 - **Stores:** in memory, or `GSLeaderboardStoreSql` for SQLite, Postgres and MySQL/MariaDB through [GameSpice SQL](https://github.com/gamespice-platform/sql).
 - **A reporter** that batches submissions to the TMC backbone and keeps its queue through an outage.
 
-## Install
+## Install / Getting started
 
 Copy `addons/gs_leaderboard/` and [GameSpice Core](https://github.com/gamespice-platform/core)'s `addons/gs_core/` into your project and enable gs-leaderboard in **Project > Project Settings > Plugins**. gs-auth, gs-timer, gs-server and gs-sql are optional and never named in the source.
+
+```bash
+git clone https://github.com/gamespice-platform/leaderboard
+cp -r leaderboard/addons/gs_leaderboard your-project/addons/   # then enable the plugin
+```
 
 ## Use
 
@@ -119,6 +124,14 @@ These games vendor it:
 - [Zombie Zone](https://zeesgames.com/zombie-zone)
 
 The whole collection is at [zeesgames.com](https://zeesgames.com).
+
+## Documentation
+
+- [`docs/README.md`](docs/README.md): GameSpice Leaderboard docs.
+- [`docs/backbone.md`](docs/backbone.md): Reporting to the backbone.
+- [`docs/design.md`](docs/design.md): Design.
+- [`docs/history.md`](docs/history.md): History.
+- [`docs/storage.md`](docs/storage.md): Storage.
 
 ## Status
 
