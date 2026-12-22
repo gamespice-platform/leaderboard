@@ -12,7 +12,7 @@ extends "leaderboard_selftest_sql.gd"
 ## `_test_reporter_keeps_its_queue` checks that a backbone outage costs latency rather
 ## than results.
 
-const CHECKS := 135
+const CHECKS := 139
 
 ## Sections entered against sections that ran to their last line, and against this. A
 ## runtime error inside a section aborts that function and nothing says so; a section that
@@ -613,6 +613,24 @@ func _test_reporter_declares_scoped_boards() -> void:
 	await manager.reporter.flush()
 	_check(backbone.to(GSLeaderboardReporter.DEFINE_PATH).size() == 2, "a declared board is not declared again")
 	_check(manager.reporter.describe()["refused"] == 1, "and an entry the site refuses is counted")
+
+	# The site lost the board, or refused to create it: declare again, once per batch.
+	await manager.submit(&"kills", {"mode": "ffa"}, &"c", "C", 7.0)
+	backbone.refuse = ["kills|mode=ffa: no such board — declare it first."]
+	await manager.reporter.flush()
+	_check(manager.reporter.queued() == 1, "an entry for a board the site lacks stays queued")
+	backbone.calls.clear()
+	await manager.reporter.flush()
+	_check(backbone.to(GSLeaderboardReporter.DEFINE_PATH).size() == 1, "and its board is declared again")
+	_check(manager.reporter.queued() == 0 and manager.reporter.describe()["refused"] == 2,
+		"a second refusal drops it rather than retrying for ever")
+
+	backbone.refuse = []
+	backbone.calls.clear()
+	await manager.submit(&"kills", {"mode": "ffa"}, &"d", "D", 8.0)
+	await manager.reporter.flush()
+	_check(backbone.to(GSLeaderboardReporter.DEFINE_PATH).size() == 1,
+		"a refused declaration is not remembered as made")
 
 	manager.queue_free()
 	_done()

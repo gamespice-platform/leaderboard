@@ -45,6 +45,9 @@ var client: Object = null
 ## Boards the backbone has been told about this run, by full key.
 var _declared: Dictionary[String, bool] = {}
 
+## Boards asked about in the current pass, by full key.
+var _asked: Dictionary[String, bool] = {}
+
 ## The client a flush is in flight with, or null. A client freed mid-request never answers,
 ## so it does not count as busy.
 var _posting: Object = null
@@ -172,6 +175,7 @@ func flush() -> GSResult:
 		var wire: Dictionary = (_queue[count] as Dictionary).duplicate()
 		wire.erase("_overwrite")
 		wire.erase("_board")
+		wire.erase("_retried")
 		batch.append(wire)
 		count += 1
 
@@ -210,11 +214,8 @@ func flush() -> GSResult:
 
 		return _ended(typed)
 
-	# The site answers 200 and lists what it did not file. Nothing here can mend one, so
-	# they leave the queue, but never silently.
-	if typed.value is Dictionary and (typed.value as Dictionary).has("refused"):
-		refused += (typed.value["refused"] as Array).size()
-		GSLog.warn(CHANNEL, "the backbone refused entries", typed.value)
+	if _retries_unknown_board(typed.value, count - (dropped - before)):
+		return _ended(GSResult.success(0))
 
 	# A full queue may have dropped some of these meanwhile; the rest are still its front.
 	for _i in range(count - (dropped - before)):
@@ -224,6 +225,50 @@ func flush() -> GSResult:
 	last_error = ""
 
 	return _ended(GSResult.success(count))
+
+
+## True when a submit answer refused an entry because its board was never declared.
+static func unknown_board(reply: Variant) -> bool:
+	for why in refusals(reply):
+		if why.contains("no such board"):
+			return true
+	return false
+
+
+## What an answer says the site would not take, or nothing.
+static func refusals(reply: Variant) -> PackedStringArray:
+	if reply is Dictionary and reply.has("refused"):
+		return PackedStringArray(reply["refused"])
+	return PackedStringArray()
+
+
+## Marks the first [param count] queued entries as retried. False if one already was:
+## a board the site will not create must not hold the queue for ever.
+func _retry_batch(count: int) -> bool:
+	for i in count:
+		if _queue[i].has("_retried"):
+			return false
+	for i in count:
+		_queue[i]["_retried"] = true
+	return count > 0
+
+
+## The site does not have a board this run declared (the declaration was refused, or the
+## board is gone there): keeps the first [param count] queued entries so the next flush
+## declares again and resends them. Resubmitting is safe, the site keeps the best value or
+## sets the running total. Otherwise counts what it refused: nothing here can mend that, so
+## those leave the queue, but never silently.
+func _retries_unknown_board(reply: Variant, count: int) -> bool:
+	if unknown_board(reply) and _retry_batch(count):
+		_declared.clear()
+		GSLog.warn(CHANNEL, "the backbone lacks a board; declaring again", reply)
+		return true
+
+	var list := refusals(reply)
+	if not list.is_empty():
+		refused += list.size()
+		GSLog.warn(CHANNEL, "the backbone refused entries", reply)
+	return false
 
 
 func _ended(result: GSResult) -> GSResult:
@@ -239,13 +284,16 @@ func _ended(result: GSResult) -> GSResult:
 ## refused. Scopes exist only once something is submitted, so no game can declare them at boot.
 func _declare(count: int, before: int) -> GSResult:
 	var answer := GSResult.success(null)
+	# A refused board stays undeclared; this keeps it to one request per pass.
+	_asked.clear()
 	for i in count:
 		# The queue may have lost its front while a request was in flight.
 		var at := i - (dropped - before)
 		if at < 0:
 			continue
 		var board: GSLeaderboardDef = _queue[at]["_board"]
-		if answer.ok and not _declared.has(board.key()):
+		if answer.ok and not _declared.has(board.key()) and not _asked.has(board.key()):
+			_asked[board.key()] = true
 			answer = await define(board)
 	return answer
 
@@ -292,7 +340,8 @@ func define(board: GSLeaderboardDef) -> GSResult:
 		"post_integration", DEFINE_PATH, {"boards": [wire_definition(board)]}
 	)
 
-	if result is GSResult and (result as GSResult).ok:
+	# A 200 can still refuse the board (the game's board ceiling); ask again next time.
+	if result is GSResult and (result as GSResult).ok and refusals((result as GSResult).value).is_empty():
 		_declared[board.key()] = true
 
 	return result if result is GSResult else GSResult.fail(

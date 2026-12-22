@@ -58,7 +58,7 @@ func declare(board: GSLeaderboardDef) -> GSResult:
 		"post_integration", DEFINE_PATH, {"boards": [GSLeaderboardReporter.wire_definition(board)]}
 	)
 	var checked := _checked(res)
-	if checked.ok:
+	if checked.ok and GSLeaderboardReporter.refusals(checked.value).is_empty():
 		_declared[key] = true
 	return checked
 
@@ -91,10 +91,13 @@ func put(entry: GSLeaderboardEntry) -> GSResult:
 	if not checked.ok:
 		return checked
 
-	var refused: Variant = (checked.value as Dictionary).get("refused", [])
-	if refused is Array and not (refused as Array).is_empty():
+	if GSLeaderboardReporter.unknown_board(checked.value):
+		_declared.erase(entry.board_key)
+
+	var refused := GSLeaderboardReporter.refusals(checked.value)
+	if not refused.is_empty():
 		return GSResult.fail(
-			GSError.CODE_INVALID, "The backbone refused the entry.", str((refused as Array)[0])
+			GSError.CODE_INVALID, "The backbone refused the entry.", str(refused[0])
 		)
 
 	# The previous entry is the manager's own read; the site does not return one.

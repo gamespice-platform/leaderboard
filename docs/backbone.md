@@ -39,3 +39,7 @@ The reporter only writes. `GSLeaderboardStoreBackbone` is a store whose boards l
 ## Choosing the store: `GSBoardsConfig`
 
 `GSBoardsConfig.for_game("fc")` is the one config every game's server uses to pick `memory` or `backbone`: `FC_BOARDS_BACKEND`, `--fc_boards_backend` (`for_game("hungry", "-")` gives `--hungry-boards-backend`), and `GSBoardsConfig.json_path_for("fc")` for the file. Call `load_layered(path)` and assign `boards.backend = config.backend`; do not copy the class into a game.
+
+## Declarations that did not take
+
+A declaration is remembered only when the site accepted it. A failed request keeps the queue and is sent again by the next flush; a board the site lists under `refused` is asked for again the next time it has an entry. If a submit answers `no such board`, the reporter forgets what it declared and sends that batch once more, then drops what is still refused.
