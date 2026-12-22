@@ -12,13 +12,13 @@ extends "leaderboard_selftest_sql.gd"
 ## `_test_reporter_keeps_its_queue` checks that a backbone outage costs latency rather
 ## than results.
 
-const CHECKS := 123
+const CHECKS := 129
 
 ## Sections entered against sections that ran to their last line, and against this. A
 ## runtime error inside a section aborts that function and nothing says so; a section that
 ## bailed out early after a failed guard is counted as not finished on purpose. The CHECKS
 ## total is the other half — see docs/testing.md.
-const SECTIONS := 14
+const SECTIONS := 15
 
 
 func _ready() -> void:
@@ -41,6 +41,7 @@ func _run() -> void:
 	await _test_publish_stat()
 	await _test_reporter_keeps_its_queue()
 	await _test_reporter_bounds_its_queue()
+	await _test_reporter_declares_scoped_boards()
 	await _test_publish_is_opt_in()
 	await _test_sql_store()
 	_test_boards_config()
@@ -460,6 +461,7 @@ class FakeBackbone extends RefCounted:
 	var calls: Array[Dictionary] = []
 	var fail: bool = false
 	var status: int = 500
+	var refuse: Array = []
 
 	func post_integration(path: String, body: Dictionary) -> GSResult:
 		calls.append({"path": path, "body": body})
@@ -469,7 +471,10 @@ class FakeBackbone extends RefCounted:
 			error.http_status = status
 			return GSResult.failure(error)
 
-		return GSResult.success({"ok": true})
+		return GSResult.success({"ok": true, "refused": refuse} if not refuse.is_empty() else {"ok": true})
+
+	func to(path: String) -> Array[Dictionary]:
+		return calls.filter(func(c: Dictionary) -> bool: return c["path"] == path)
 
 
 func _test_reporter_keeps_its_queue() -> void:
@@ -515,7 +520,7 @@ func _test_reporter_keeps_its_queue() -> void:
 		"in one request rather than five"
 	)
 	_check(
-		str(backbone.calls[0]["path"]) == GSLeaderboardReporter.SUBMIT_PATH,
+		str(backbone.calls[-1]["path"]) == GSLeaderboardReporter.SUBMIT_PATH,
 		"to the submit endpoint"
 	)
 
@@ -561,7 +566,7 @@ func _test_reporter_bounds_its_queue() -> void:
 	reporter.client = FakeBackbone.new()
 	await reporter.flush()
 
-	var calls: Array[Dictionary] = (reporter.client as FakeBackbone).calls
+	var calls: Array[Dictionary] = (reporter.client as FakeBackbone).to(GSLeaderboardReporter.SUBMIT_PATH)
 	var entries: Array = calls[0]["body"]["entries"]
 
 	_check(
@@ -569,6 +574,46 @@ func _test_reporter_bounds_its_queue() -> void:
 		"and the ones kept are the newest",
 		"first is %.0f" % float(entries[0]["value"])
 	)
+	_done()
+
+
+## The site refuses entries for a board it was never told about, and a scope is a board of its own.
+func _test_reporter_declares_scoped_boards() -> void:
+	_section("a scoped board is declared before its first entry")
+
+	var manager := _manager()
+	manager.report_to_backbone = true
+	var backbone := FakeBackbone.new()
+	manager.reporter.client = backbone
+	var board := GSLeaderboardDef.make(&"kills", GSLeaderboardDef.Kind.SCORE)
+	board.publish = true
+	manager.define(board)
+	await manager.reporter.define(board)
+
+	await manager.submit(&"kills", {"mode": "tdm"}, &"a", "A", 3.0)
+	await manager.submit(&"kills", {"mode": "tdm"}, &"b", "B", 4.0)
+	await manager.submit(&"kills", {"mode": "ffa"}, &"a", "A", 5.0)
+	backbone.fail = true
+	await manager.reporter.flush()
+	_check(manager.reporter.queued() == 3 and backbone.to(GSLeaderboardReporter.SUBMIT_PATH).is_empty(),
+		"a failed declaration keeps the queue and sends no entry")
+
+	backbone.fail = false
+	backbone.calls.clear()
+	await manager.reporter.flush()
+	var defines := backbone.to(GSLeaderboardReporter.DEFINE_PATH)
+	var scopes: Array = defines.map(func(c: Dictionary) -> String: return c["body"]["boards"][0]["scope"]["mode"])
+	_check(scopes == ["tdm", "ffa"], "each scope is declared once", str(defines))
+	_check(backbone.calls[-1]["path"] == GSLeaderboardReporter.SUBMIT_PATH, "and the entries follow")
+	_check(not (backbone.calls[-1]["body"]["entries"][0] as Dictionary).has("_board"), "without the queue's own fields")
+
+	await manager.submit(&"kills", {"mode": "ffa"}, &"b", "B", 6.0)
+	backbone.refuse = ["kills|mode=ffa: no"]
+	await manager.reporter.flush()
+	_check(backbone.to(GSLeaderboardReporter.DEFINE_PATH).size() == 2, "a declared board is not declared again")
+	_check(manager.reporter.describe()["refused"] == 1, "and an entry the site refuses is counted")
+
+	manager.queue_free()
 	_done()
 
 

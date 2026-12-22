@@ -64,6 +64,7 @@ func _run() -> void:
 	config.backbone_url = "http://127.0.0.1:%d" % PORT
 	config.integration_token = "test-token"
 	_client = GSBackboneClient.new()
+	_client.backoff_base_sec = 0.0  # a forced 500 would pause the next call, which has its own status to show
 	_client.config = config
 	_client.auto_report = false
 	_client.register_as = &""

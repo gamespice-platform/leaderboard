@@ -39,6 +39,9 @@ const SCOPE_WRITE := "LEADERBOARD_WRITE"
 ## The backbone client. Any object with `post_integration(String, Dictionary)`.
 var client: Object = null
 
+## Boards the backbone has been told about this run, by full key.
+var _declared: Dictionary[String, bool] = {}
+
 ## Entries queued but not yet sent.
 var _queue: Array[Dictionary] = []
 
@@ -57,6 +60,7 @@ var batch_limit: int = 50
 var sent: int = 0
 var dropped: int = 0
 var failures: int = 0
+var refused: int = 0
 var last_error: String = ""
 
 
@@ -105,6 +109,8 @@ func queue_entry(
 		"setAt": entry.set_at,
 		# Not a wire field: which request this entry must travel in. See flush().
 		"_overwrite": board.running_total,
+		# Not a wire field either: what flush() declares before the first entry.
+		"_board": board,
 	})
 
 	while _queue.size() > queue_limit:
@@ -152,12 +158,16 @@ func flush() -> GSResult:
 	while count < mini(_queue.size(), batch_limit) and bool(_queue[count].get("_overwrite", false)) == overwrite:
 		var wire: Dictionary = (_queue[count] as Dictionary).duplicate()
 		wire.erase("_overwrite")
+		wire.erase("_board")
 		batch.append(wire)
 		count += 1
 
-	var result: Variant = await client.call(
-		"post_integration", SUBMIT_PATH, {"entries": batch, "overwrite": overwrite}
-	)
+	var result: Variant = await _declare(count)
+
+	if (result as GSResult).ok:
+		result = await client.call(
+			"post_integration", SUBMIT_PATH, {"entries": batch, "overwrite": overwrite}
+		)
 
 	if not (result is GSResult):
 		failures += 1
@@ -185,6 +195,12 @@ func flush() -> GSResult:
 
 		return typed
 
+	# The site answers 200 and lists what it did not file. Nothing here can mend one, so
+	# they leave the queue, but never silently.
+	if typed.value is Dictionary and (typed.value as Dictionary).has("refused"):
+		refused += (typed.value["refused"] as Array).size()
+		GSLog.warn(CHANNEL, "the backbone refused entries", typed.value)
+
 	for _i in range(count):
 		_queue.pop_front()
 
@@ -192,6 +208,22 @@ func flush() -> GSResult:
 	last_error = ""
 
 	return GSResult.success(count)
+
+
+## Declares the boards of the first [param count] queued entries the backbone has not heard of.
+##
+## A scoped board is its own board there, and an entry for one it was never told about is
+## refused. Scopes exist only once something is submitted, so no game can declare them at boot.
+func _declare(count: int) -> GSResult:
+	var answer := GSResult.success(null)
+	for i in count:
+		# The queue may shrink while a request is in flight.
+		if i >= _queue.size():
+			break
+		var board: GSLeaderboardDef = _queue[i]["_board"]
+		if answer.ok and not _declared.has(board.key()):
+			answer = await define(board)
+	return answer
 
 
 ## Sends every queued entry, a batch at a time.
@@ -236,6 +268,9 @@ func define(board: GSLeaderboardDef) -> GSResult:
 		"post_integration", DEFINE_PATH, {"boards": [wire_definition(board)]}
 	)
 
+	if result is GSResult and (result as GSResult).ok:
+		_declared[board.key()] = true
+
 	return result if result is GSResult else GSResult.fail(
 		GSError.CODE_INTERNAL,
 		"The backbone client returned something unexpected.",
@@ -250,6 +285,7 @@ func describe() -> Dictionary:
 		"sent": sent,
 		"dropped": dropped,
 		"failures": failures,
+		"refused": refused,
 		"last_error": last_error,
 	}
 
