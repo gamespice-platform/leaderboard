@@ -25,6 +25,9 @@ extends RefCounted
 ##   OLDEST, because on a leaderboard the newest results are the ones somebody is
 ##   waiting to see.
 
+## The flush in flight has its answer.
+signal flush_ended(result: GSResult)
+
 const CHANNEL := "leaderboard.report"
 
 ## The integration endpoint entries go to, relative to `/api/integration/v1/`.
@@ -41,6 +44,10 @@ var client: Object = null
 
 ## Boards the backbone has been told about this run, by full key.
 var _declared: Dictionary[String, bool] = {}
+
+## The client a flush is in flight with, or null. A client freed mid-request never answers,
+## so it does not count as busy.
+var _posting: Object = null
 
 ## Entries queued but not yet sent.
 var _queue: Array[Dictionary] = []
@@ -137,7 +144,13 @@ func queued() -> int:
 ## flush arriving while the first is in flight — the re-queue puts them back behind
 ## entries that are newer, and the ordering the backbone sees stops being the ordering
 ## they happened in.
+##
+## One request at a time: a call made while another is in flight waits for that one and
+## returns its answer. Two at once would send the same entries and remove twice as many.
 func flush() -> GSResult:
+	if _posting != null and is_instance_valid(_posting):
+		return await flush_ended
+
 	if _queue.is_empty():
 		return GSResult.success(0)
 
@@ -162,7 +175,9 @@ func flush() -> GSResult:
 		batch.append(wire)
 		count += 1
 
-	var result: Variant = await _declare(count)
+	var before := dropped
+	_posting = client
+	var result: Variant = await _declare(count, before)
 
 	if (result as GSResult).ok:
 		result = await client.call(
@@ -172,7 +187,7 @@ func flush() -> GSResult:
 	if not (result is GSResult):
 		failures += 1
 		last_error = "the backbone client returned something unexpected"
-		return GSResult.fail(GSError.CODE_INTERNAL, last_error, str(result))
+		return _ended(GSResult.fail(GSError.CODE_INTERNAL, last_error, str(result)))
 
 	var typed: GSResult = result
 
@@ -193,7 +208,7 @@ func flush() -> GSResult:
 				"why": last_error, "queued": _queue.size()
 			})
 
-		return typed
+		return _ended(typed)
 
 	# The site answers 200 and lists what it did not file. Nothing here can mend one, so
 	# they leave the queue, but never silently.
@@ -201,26 +216,35 @@ func flush() -> GSResult:
 		refused += (typed.value["refused"] as Array).size()
 		GSLog.warn(CHANNEL, "the backbone refused entries", typed.value)
 
-	for _i in range(count):
+	# A full queue may have dropped some of these meanwhile; the rest are still its front.
+	for _i in range(count - (dropped - before)):
 		_queue.pop_front()
 
 	sent += count
 	last_error = ""
 
-	return GSResult.success(count)
+	return _ended(GSResult.success(count))
+
+
+func _ended(result: GSResult) -> GSResult:
+	_posting = null
+	flush_ended.emit(result)
+	return result
 
 
 ## Declares the boards of the first [param count] queued entries the backbone has not heard of.
+## [param before] is [member dropped] as it was when they were counted.
 ##
 ## A scoped board is its own board there, and an entry for one it was never told about is
 ## refused. Scopes exist only once something is submitted, so no game can declare them at boot.
-func _declare(count: int) -> GSResult:
+func _declare(count: int, before: int) -> GSResult:
 	var answer := GSResult.success(null)
 	for i in count:
-		# The queue may shrink while a request is in flight.
-		if i >= _queue.size():
-			break
-		var board: GSLeaderboardDef = _queue[i]["_board"]
+		# The queue may have lost its front while a request was in flight.
+		var at := i - (dropped - before)
+		if at < 0:
+			continue
+		var board: GSLeaderboardDef = _queue[at]["_board"]
 		if answer.ok and not _declared.has(board.key()):
 			answer = await define(board)
 	return answer

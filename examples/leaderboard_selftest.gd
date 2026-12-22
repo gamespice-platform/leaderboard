@@ -12,13 +12,13 @@ extends "leaderboard_selftest_sql.gd"
 ## `_test_reporter_keeps_its_queue` checks that a backbone outage costs latency rather
 ## than results.
 
-const CHECKS := 129
+const CHECKS := 135
 
 ## Sections entered against sections that ran to their last line, and against this. A
 ## runtime error inside a section aborts that function and nothing says so; a section that
 ## bailed out early after a failed guard is counted as not finished on purpose. The CHECKS
 ## total is the other half — see docs/testing.md.
-const SECTIONS := 15
+const SECTIONS := 16
 
 
 func _ready() -> void:
@@ -42,6 +42,7 @@ func _run() -> void:
 	await _test_reporter_keeps_its_queue()
 	await _test_reporter_bounds_its_queue()
 	await _test_reporter_declares_scoped_boards()
+	await _test_reporter_flushes_one_at_a_time()
 	await _test_publish_is_opt_in()
 	await _test_sql_store()
 	_test_boards_config()
@@ -615,6 +616,74 @@ func _test_reporter_declares_scoped_boards() -> void:
 
 	manager.queue_free()
 	_done()
+
+
+## A backbone that holds every submission until [signal answer].
+class SlowBackbone extends FakeBackbone:
+	signal answer
+
+	func post_integration(path: String, body: Dictionary) -> GSResult:
+		var result := super(path, body)
+		if path == GSLeaderboardReporter.SUBMIT_PATH:
+			await answer
+		return result
+
+
+## The report timer and the exit flush can both fire while a slow request is in flight.
+func _test_reporter_flushes_one_at_a_time() -> void:
+	_section("overlapping flushes lose no entry")
+
+	var reporter := GSLeaderboardReporter.new()
+	reporter.batch_limit = 2
+	reporter.queue_limit = 4
+	var backbone := SlowBackbone.new()
+	reporter.client = backbone
+	var board := GSLeaderboardDef.make(&"kills", GSLeaderboardDef.Kind.SCORE)
+	board.publish = true
+	var add := func(i: int) -> void:
+		reporter.queue_entry(board, GSLeaderboardEntry.make("kills", StringName("p%d" % i), "P", float(i)))
+	for i in range(4):
+		add.call(i)
+
+	var answers: Array[GSResult] = []
+	var flush := func() -> void: answers.append(await reporter.flush())
+	flush.call()
+	flush.call()
+	_check(backbone.to(GSLeaderboardReporter.SUBMIT_PATH).size() == 1, "a second flush does not post the same batch again")
+
+	backbone.answer.emit()
+	_check(answers.size() == 2 and answers[0].ok and answers[1].ok, "both callers get the answer")
+	_check(reporter.queued() == 2, "and only what was sent leaves the queue", "%d" % reporter.queued())
+
+	# Two more fit; the third drops the oldest, which is in the request already.
+	flush.call()
+	for i in range(4, 7):
+		add.call(i)
+	backbone.answer.emit()
+	_check(reporter.queued() == 3, "an entry dropped mid-request does not cost an unsent one", "%d" % reporter.queued())
+	flush.call()
+	backbone.answer.emit()
+	var submits := backbone.to(GSLeaderboardReporter.SUBMIT_PATH)
+	_check(submits[-1]["body"]["entries"].map(func(e: Dictionary) -> float: return e["value"]) == [4.0, 5.0],
+		"the next batch starts at the first unsent entry", str(submits[-1]))
+
+	var gone := GoneBackbone.new()
+	reporter.client = gone
+	flush.call()
+	gone.free()
+	reporter.client = FakeBackbone.new()
+	await reporter.flush()
+	_check(reporter.queued() == 0, "a client freed mid-request does not block the next one", "%d" % reporter.queued())
+	_done()
+
+
+## A client that is freed before it answers.
+class GoneBackbone extends Node:
+	signal answer
+
+	func post_integration(_path: String, _body: Dictionary) -> GSResult:
+		await answer
+		return GSResult.success({})
 
 
 func _test_publish_is_opt_in() -> void:
