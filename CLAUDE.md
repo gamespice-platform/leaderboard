@@ -47,7 +47,7 @@ Read the family [CLAUDE.md](../../CLAUDE.md) first; this file is only what is sp
 - The SQL driver is untyped; tables are GameSpice SQL specs; no column named `value`, `rank` or `key`; counters are added in the database. [storage](docs/storage.md#sql-storage-through-gs-sql)
 - SQL ranks are counted at read time, never rewritten per write. [storage](docs/storage.md#ranks-in-sql)
 - Plain `submit`/`page`/`entry_for` are synchronous and refuse a suspending store; `_async` forms work with every store. [storage](docs/storage.md#why-there-are-_async-forms)
-- The reporter batches, removes a batch only after success, and drops the oldest when full. [backbone](docs/backbone.md#three-properties-each-a-failure-avoided)
+- The reporter batches, removes a batch only after success, drops the oldest when full, and saves its queue for the next start. [backbone](docs/backbone.md#four-properties-each-a-failure-avoided)
 - Publishing is opt-in per board plus `report_to_backbone`; `player_id` is a pseudonym, never a site user id. [backbone](docs/backbone.md#publishing-is-a-decision)
 - Send `wire_definition()` and the queue entry, never `to_dictionary()`; a 403 names the missing scope and is not retried. [backbone](docs/backbone.md#the-endpoints-and-the-wire-shape)
 

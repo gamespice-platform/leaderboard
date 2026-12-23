@@ -6,11 +6,12 @@
 
 `GSLeaderboardReporter` calls `post_integration(path, body)` on an object it is handed. That method is the generic hook GameSpice Auth's `GSBackboneClient` already exposes: it stamps `ts` (Unix **seconds**) and a `nonce`, adds the bearer header, and rate-limits locally. So everything about authenticating to the backbone stays in one place, this class does not know a token exists, and **GameSpice Auth is not a dependency**: naming `GSBackboneClient` would make this addon fail to parse without it.
 
-## Three properties, each a failure avoided
+## Four properties, each a failure avoided
 
 - **Nothing is sent per event.** Twenty players finishing a round is twenty POSTs to one endpoint, which is both rude and the reason integration rate limits exist.
 - **A failed flush keeps the queue.** The batch is removed only *after* the request succeeds. Taking it first and re-queueing on failure is the obvious shape and is wrong under a second flush arriving while the first is in flight: the re-queue puts entries back behind newer ones, and the order the backbone sees stops being the order they happened in.
 - **The queue is bounded, and drops the OLDEST.** A backbone down for a day must not grow the server's memory until it is killed. Oldest, because on a leaderboard the newest results are the ones somebody is waiting to see: a queue that dropped the newest would faithfully report a backlog nobody remembers while discarding the record just set.
+- **The queue survives a kill.** Every change to it is saved through GameSpice Core's `GSSpool`, under a hash of the integration token, and the next start with that credential sends what was left, oldest first. Resending an entry the site already has is safe: it keeps the best value, or sets the running total. Nothing is saved without a token, on web, or where `user://` does not outlive the process.
 
 ## Publishing is a decision
 

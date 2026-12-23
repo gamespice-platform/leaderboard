@@ -30,6 +30,9 @@ signal flush_ended(result: GSResult)
 
 const CHANNEL := "leaderboard.report"
 
+## GSSpool, loaded by path: an older GameSpice Core without it only means nothing is saved.
+const SPOOL := "res://addons/gs_core/core/gs_spool.gd"
+
 ## The integration endpoint entries go to, relative to `/api/integration/v1/`.
 const SUBMIT_PATH := "leaderboard/submit"
 
@@ -60,6 +63,10 @@ var _queue: Array[Dictionary] = []
 
 ## Entries at the front of the queue to send one per request, because the batch holding them was refused.
 var _solo: int = 0
+
+var _spool: RefCounted = null
+var _spool_checked: bool = false
+var _save_due: bool = false
 
 ## Most entries held before the oldest are dropped.
 ##
@@ -108,6 +115,8 @@ func queue_entry(
 		# published is a normal configuration, not a mistake.
 		return
 
+	_attach_spool()
+
 	# The backbone's shape, field for field — `LeaderboardSubmitInput` in
 	# website-city's src/types/integration/leaderboard.ts. The kind travels as the
 	# enum's NAME, because an integer means nothing to a site that has its own
@@ -129,6 +138,11 @@ func queue_entry(
 		"_board": board,
 	})
 
+	_trim()
+	_save_soon()
+
+
+func _trim() -> void:
 	while _queue.size() > queue_limit:
 		# The OLDEST goes. On a leaderboard the newest results are the ones somebody
 		# is waiting to see, and a queue that dropped the newest would report a
@@ -137,13 +151,60 @@ func queue_entry(
 		dropped += 1
 
 		if dropped == 1 or dropped % 100 == 0:
-			GSLog.warn(CHANNEL, "the report queue is full; dropping oldest", {
+			GSLog.warn(CHANNEL, "the report queue is full; dropping oldest", {  # perf-lint: allow alloc once per hundred lost
 				"dropped": dropped, "limit": queue_limit
 			})
 
 
 func queued() -> int:
+	_attach_spool()
 	return _queue.size()
+
+
+## Saves the entries not yet accepted, for the next start to send if this process is killed. It runs by itself
+## after every change; call it when the process is about to end.
+func save_pending() -> void:
+	_save_due = false
+	_attach_spool()
+	if _spool == null:
+		return
+	var rows: Array[Dictionary] = []
+	for held in _queue:
+		var row := held.duplicate()
+		row["_board"] = (held["_board"] as GSLeaderboardDef).to_dictionary()
+		row.erase("_retried")
+		rows.append(row)
+	_spool.call("save", {} if rows.is_empty() else {"entries": rows})
+
+
+## One save for all the changes of a frame.
+func _save_soon() -> void:
+	if _spool != null and not _save_due:
+		_save_due = true
+		save_pending.call_deferred()
+
+
+## Takes over what killed processes left, the first time there is a client, which names whose it is. They go in
+## front, being older. Resending is safe: the site keeps the best value, or sets the running total.
+func _attach_spool() -> void:
+	if _spool_checked or not is_available():
+		return
+	_spool_checked = true
+	if not ResourceLoader.exists(SPOOL):
+		return
+	_spool = (load(SPOOL) as GDScript).call("for_client", "leaderboard", client)
+	while _spool != null:
+		var state: Dictionary = _spool.call("recover")  # perf-lint: allow untyped_array a decoded file
+		if state.is_empty():
+			return
+		var left: Array[Dictionary] = []
+		for row: Dictionary in state.get("entries", []):
+			row["_board"] = GSLeaderboardDef.from_dictionary(row["_board"])
+			left.append(row)
+		GSLog.info(CHANNEL, "sending entries an ended process had not reported", {"entries": left.size()})
+		_queue = left + _queue
+		_trim()
+		save_pending()
 
 
 ## Sends up to [member batch_limit] queued entries.
@@ -160,6 +221,7 @@ func flush() -> GSResult:
 	if _posting != null and is_instance_valid(_posting):
 		return await flush_ended
 
+	_attach_spool()
 	if _queue.is_empty():
 		return GSResult.success(0)
 
@@ -241,6 +303,7 @@ func _pop(count: int) -> void:
 	for _i in count:
 		_queue.pop_front()
 	_solo = maxi(_solo - maxi(count, 0), 0)
+	_save_soon()
 
 
 ## The site refused a whole request over something in it, and would again. Its first [param held]
@@ -354,6 +417,7 @@ func flush_all() -> GSResult:
 	var total := 0
 	var lost: GSResult = null
 
+	_attach_spool()
 	while not _queue.is_empty():
 		var flushed := await flush()
 

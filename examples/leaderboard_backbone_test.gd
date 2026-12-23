@@ -4,8 +4,8 @@ extends Node
 ## gs-auth GSBackboneClient (so GSHttp and the HTTPRequest path are exercised).
 ## Run: godot --headless --path . res://examples/leaderboard_backbone_test.tscn
 
-const CHECKS := 61
-const SECTIONS := 9
+const CHECKS := 66
+const SECTIONS := 10
 const PORT := 18942
 
 var _passed := 0
@@ -77,6 +77,7 @@ func _run() -> void:
 	await _test_manager_backend()
 	await _test_failures()
 	await _test_reporter_refusal()
+	await _test_reporter_saves()
 	await _test_no_client()
 	_test_key_split()
 	await _test_fake_site()
@@ -264,6 +265,36 @@ func _test_reporter_refusal() -> void:
 	_check(reporter.dropped == 1 and reporter.sent == 2, "only the entry at fault is lost")
 	_check(GSLeaderboardReporter.wire_name("  ") == "Player", "a blank name gets a placeholder")
 	_check(GSLeaderboardReporter.wire_name("\U01F600".repeat(40)).length() == 32, "a name is cut by UTF-16 units")
+	_done()
+
+
+class TokenConfig extends RefCounted:
+	var integration_token := "selftest-%d" % Time.get_ticks_usec()
+
+
+class TokenSite extends GSLeaderboardFakeSite:
+	var config := TokenConfig.new()
+
+
+func _test_reporter_saves() -> void:
+	_section("reporter saves its queue")
+	var site := TokenSite.new(get_tree())
+	var reporter := GSLeaderboardReporter.with_client(site)
+	for id: String in ["ann", "bob"]:
+		reporter.queue_entry(_board(), GSLeaderboardEntry.make(_board().key(), StringName(id), id, 5.0))
+	reporter.save_pending()
+	reporter = null
+
+	var next := GSLeaderboardReporter.with_client(site)
+	_check(next.queued() == 2, "the next reporter holds what an ended one left", str(next.queued()))
+	next.queue_entry(_board(), GSLeaderboardEntry.make(_board().key(), &"cy", "cy", 6.0))
+	var res := await next.flush_all()
+	_check(res.ok and int(res.value) == 3, "and sends it, declaring the board first", str(res.error))
+	_check(next.queued() == 0 and next.refused == 0, "nothing is refused or left")
+	var top := await GSLeaderboardStoreBackbone.with_client(site).page(_board())
+	_check(top.ok and top.value.size() == 3, "the site has all three")
+	next.save_pending()
+	_check(GSLeaderboardReporter.with_client(site).queued() == 0, "and the one after starts empty")
 	_done()
 
 

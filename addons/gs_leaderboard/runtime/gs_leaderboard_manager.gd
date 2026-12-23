@@ -115,7 +115,9 @@ func _exit_tree() -> void:
 	# One last flush on the way out. A server shutting down cleanly holds up to a
 	# whole interval of results, and losing the last round of a map because the
 	# operator restarted is exactly the case a queue exists to survive.
+	# The process may end before the answer, so the queue is saved first.
 	if report_to_backbone and reporter.queued() > 0 and reporter.is_available():
+		reporter.save_pending()
 		reporter.flush_all()
 
 
