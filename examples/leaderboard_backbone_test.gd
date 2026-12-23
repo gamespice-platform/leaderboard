@@ -4,8 +4,8 @@ extends Node
 ## gs-auth GSBackboneClient (so GSHttp and the HTTPRequest path are exercised).
 ## Run: godot --headless --path . res://examples/leaderboard_backbone_test.tscn
 
-const CHECKS := 56
-const SECTIONS := 8
+const CHECKS := 61
+const SECTIONS := 9
 const PORT := 18942
 
 var _passed := 0
@@ -76,6 +76,7 @@ func _run() -> void:
 	await _test_around_me()
 	await _test_manager_backend()
 	await _test_failures()
+	await _test_reporter_refusal()
 	await _test_no_client()
 	_test_key_split()
 	await _test_fake_site()
@@ -243,6 +244,26 @@ func _test_failures() -> void:
 	res = await store.entry_for(board, &"ann")
 	_check(res.ok and res.value == null, "an unknown board reads as no entry")
 	_site.force_status = 0
+	_done()
+
+
+func _test_reporter_refusal() -> void:
+	_section("reporter refusal")
+	var site := GSLeaderboardFakeSite.new(get_tree())
+	var reporter := GSLeaderboardReporter.with_client(site)
+	var board := _board()
+	for id: String in ["ann", "bad id", "bob"]:
+		var entry := GSLeaderboardEntry.new()
+		entry.player_id = StringName(id)
+		entry.value = 5.0
+		reporter.queue_entry(board, entry)
+	site.force_status = 500
+	_check(not (await reporter.flush()).ok and reporter.queued() == 3, "a server fault keeps the whole queue")
+	site.force_status = 0
+	_check(not (await reporter.flush_all()).ok and reporter.queued() == 0, "a refused entry is reported and leaves the queue")
+	_check(reporter.dropped == 1 and reporter.sent == 2, "only the entry at fault is lost")
+	_check(GSLeaderboardReporter.wire_name("  ") == "Player", "a blank name gets a placeholder")
+	_check(GSLeaderboardReporter.wire_name("\U01F600".repeat(40)).length() == 32, "a name is cut by UTF-16 units")
 	_done()
 
 

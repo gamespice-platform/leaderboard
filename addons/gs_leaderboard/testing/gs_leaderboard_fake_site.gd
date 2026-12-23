@@ -61,6 +61,8 @@ func handle(method: String, path: String, query: Dictionary, body: Variant) -> D
 				boards[key] = {"kind": b["kind"], "rows": {}}
 		return {"status": 200, "reply": {"ok": true}}
 	if path.ends_with(SUBMIT):
+		if not _valid(body):
+			return {"status": 400, "reply": {"error": "Invalid payload."}}  # perf-lint: allow alloc a test double
 		var refused := []
 		for e in body["entries"]:
 			var key := _key(str(e["board"]), e.get("scope", {}))
@@ -76,6 +78,14 @@ func handle(method: String, path: String, query: Dictionary, body: Variant) -> D
 			return {"status": 404, "reply": {"error": "No such leaderboard."}}
 		return {"status": 200, "reply": _read(key, query)}
 	return {"status": 404, "reply": {"error": "No such endpoint."}}
+
+
+## The site refuses the whole request over one entry with a blank name or an id with a space.
+func _valid(body: Dictionary) -> bool:  # perf-lint: allow untyped_array a test double
+	for e: Dictionary in body["entries"]:
+		if e.has("name") and String(e["name"]).strip_edges() == "" or String(e["player"]).contains(" "):
+			return false
+	return true
 
 
 func _wait() -> void:

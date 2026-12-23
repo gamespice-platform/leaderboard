@@ -43,3 +43,5 @@ The reporter only writes. `GSLeaderboardStoreBackbone` is a store whose boards l
 ## Declarations that did not take
 
 A declaration is remembered only when the site accepted it. A failed request keeps the queue and is sent again by the next flush; a board the site lists under `refused` is asked for again the next time it has an entry. If a submit answers `no such board`, the reporter forgets what it declared and sends that batch once more, then drops what is still refused.
+
+A request the site calls invalid (400, 413, 422) would fail for ever, so its entries are sent again one at a time and only the one at fault is dropped, logged and counted in `dropped`. A wrong clock is also a 400 ("Unauthorized.") and keeps the queue. Names are trimmed and cut to 64 before they are queued; a blank one is sent as "Player".

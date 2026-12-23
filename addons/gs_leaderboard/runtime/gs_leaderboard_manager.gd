@@ -529,7 +529,7 @@ func _on_report_due() -> void:
 	if not reporter.is_available():
 		return
 
-	var flushed := await reporter.flush()
+	var flushed := await reporter.flush_all()
 
 	if not flushed.ok:
 		GSLog.debug(CHANNEL, "a leaderboard report failed", {

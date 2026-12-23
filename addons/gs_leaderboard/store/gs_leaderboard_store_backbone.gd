@@ -77,7 +77,7 @@ func put(entry: GSLeaderboardEntry) -> GSResult:
 		"board": address["board"],
 		"scope": address["scope"],
 		"player": String(entry.player_id),
-		"name": entry.player_name,
+		"name": GSLeaderboardReporter.wire_name(entry.player_name),
 		"value": entry.value,
 		"meta": entry.meta,
 	}

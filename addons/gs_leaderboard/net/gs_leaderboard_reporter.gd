@@ -39,6 +39,9 @@ const DEFINE_PATH := "leaderboard/define"
 ## The scope an integration needs to submit. Named so a 403 can say which box to tick.
 const SCOPE_WRITE := "LEADERBOARD_WRITE"
 
+## Longest player name the site takes, in UTF-16 units.
+const NAME_LIMIT := 64
+
 ## The backbone client. Any object with `post_integration(String, Dictionary)`.
 var client: Object = null
 
@@ -54,6 +57,9 @@ var _posting: Object = null
 
 ## Entries queued but not yet sent.
 var _queue: Array[Dictionary] = []
+
+## Entries at the front of the queue to send one per request, because the batch holding them was refused.
+var _solo: int = 0
 
 ## Most entries held before the oldest are dropped.
 ##
@@ -113,7 +119,7 @@ func queue_entry(
 		"scope": board.scope.duplicate(true),
 		"kind": GSLeaderboardDef.kind_name(board.kind),
 		"player": String(entry.player_id),
-		"name": entry.player_name,
+		"name": wire_name(entry.player_name),
 		"value": entry.value,
 		"meta": entry.meta,
 		"setAt": entry.set_at,
@@ -127,7 +133,7 @@ func queue_entry(
 		# The OLDEST goes. On a leaderboard the newest results are the ones somebody
 		# is waiting to see, and a queue that dropped the newest would report a
 		# backlog nobody remembers while discarding the record just set.
-		_queue.pop_front()
+		_pop(1)
 		dropped += 1
 
 		if dropped == 1 or dropped % 100 == 0:
@@ -171,7 +177,8 @@ func flush() -> GSResult:
 	var count := 0
 	var batch: Array = []
 
-	while count < mini(_queue.size(), batch_limit) and bool(_queue[count].get("_overwrite", false)) == overwrite:
+	var most := 1 if _solo > 0 else mini(_queue.size(), batch_limit)
+	while count < most and bool(_queue[count].get("_overwrite", false)) == overwrite:
 		var wire: Dictionary = (_queue[count] as Dictionary).duplicate()
 		wire.erase("_overwrite")
 		wire.erase("_board")
@@ -199,6 +206,9 @@ func flush() -> GSResult:
 		failures += 1
 		last_error = typed.error.message
 
+		if is_refusal(typed.error):
+			return _ended(_refuse_batch(typed, count - (dropped - before)))
+
 		# A 403 will not fix itself, so say which scope is missing rather than
 		# retrying it every thirty seconds for ever.
 		if typed.error.http_status == 403:
@@ -218,13 +228,51 @@ func flush() -> GSResult:
 		return _ended(GSResult.success(0))
 
 	# A full queue may have dropped some of these meanwhile; the rest are still its front.
-	for _i in range(count - (dropped - before)):
-		_queue.pop_front()
+	_pop(count - (dropped - before))
 
 	sent += count
 	last_error = ""
 
 	return _ended(GSResult.success(count))
+
+
+## Removes the first [param count] queued entries.
+func _pop(count: int) -> void:
+	for _i in count:
+		_queue.pop_front()
+	_solo = maxi(_solo - maxi(count, 0), 0)
+
+
+## The site refused a whole request over something in it, and would again. Its first [param held]
+## entries go one at a time from here, so only the one at fault is lost.
+func _refuse_batch(answer: GSResult, held: int) -> GSResult:
+	if held > 1:
+		_solo = held
+		return GSResult.success(0)
+	if held == 1:
+		GSLog.error(CHANNEL, "the backbone refused an entry as invalid; dropping it", {  # perf-lint: allow alloc only when an entry is refused
+			"board": _queue[0]["board"], "player": _queue[0]["player"], "why": answer.error.detail
+		})
+		_pop(1)
+		dropped += 1
+	return answer
+
+
+## Whether the site judged the request itself wrong, so the same body fails for ever. A wrong clock
+## or a reused nonce is also a 400, whose body says only "Unauthorized."; that one passes.
+static func is_refusal(error: GSError) -> bool:
+	if error.http_status == 400:
+		return not error.detail.contains("Unauthorized.")
+	return error.http_status == 413 or error.http_status == 422
+
+
+## A name the site takes: trimmed, at most [constant NAME_LIMIT] long, never empty (which would refuse the whole batch).
+static func wire_name(text: String) -> String:
+	var out := text.strip_edges().left(NAME_LIMIT)
+	while out.to_utf16_buffer().size() > NAME_LIMIT * 2:
+		out = out.left(-1)
+	out = out.strip_edges()
+	return out if out != "" else "Player"
 
 
 ## True when a submit answer refused an entry because its board was never declared.
@@ -300,20 +348,24 @@ func _declare(count: int, before: int) -> GSResult:
 
 ## Sends every queued entry, a batch at a time.
 ##
-## Bounded by the queue's own limit so it cannot spin: each successful pass removes at
-## least one entry, and a failed one stops.
+## Cannot spin: a pass removes an entry, or marks a batch to be sent again once. An entry the
+## site refuses for good is dropped and the rest still go; any other failure stops.
 func flush_all() -> GSResult:
 	var total := 0
+	var lost: GSResult = null
 
 	while not _queue.is_empty():
 		var flushed := await flush()
 
 		if not flushed.ok:
-			return flushed
+			if not is_refusal(flushed.error):
+				return flushed
+			lost = flushed
+			continue
 
 		total += int(flushed.value)
 
-	return GSResult.success(total)
+	return lost if lost != null else GSResult.success(total)
 
 
 ## Declares a board to the backbone, so a site can render it before anybody has
