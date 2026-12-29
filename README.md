@@ -4,6 +4,12 @@ Leaderboards and player statistics for any Godot game, plus the path from a game
 
 gs-leaderboard is a [GameSpice](https://gamespice.net) addon, MIT licensed, built with Claude Code and tested by a headless suite (`examples/leaderboard_selftest.tscn`). The games in [Zee's Games](https://zeesgames.com) are built on the GameSpice addons and run on live servers, and several of them post their boards through this one.
 
+## In game
+
+A board in [Airdrift](https://github.com/zees-games/game-airdrift).
+
+![Leaderboard in Airdrift](https://raw.githubusercontent.com/zees-games/game-airdrift/main/docs/screenshots/leaderboard.png)
+
 ## What it does
 
 A board orders one number per player within a scope you choose, such as map, track and style. "Fastest time on surf_beginner", "most kills this week" and "highest score" are one thing with different settings.
