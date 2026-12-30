@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Storage
 
 `GSLeaderboardStore` and its two implementations, and why the manager has `_async` forms.

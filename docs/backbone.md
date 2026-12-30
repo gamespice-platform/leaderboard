@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Reporting to the backbone
 
 `GSLeaderboardReporter`, and the site endpoints it writes to. The family's backbone rules are in [backbone.md](../../../docs/backbone.md).

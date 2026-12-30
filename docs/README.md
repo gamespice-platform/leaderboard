@@ -1,3 +1,5 @@
+<p align="right"><a href="../README.md">← Back to README</a></p>
+
 # GameSpice Leaderboard docs
 
 | File | What |

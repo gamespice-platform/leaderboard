@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Design
 
 What a board is, how it differs from a stat set, and who decides what. Storage is [storage.md](storage.md); the site is [backbone.md](backbone.md).
