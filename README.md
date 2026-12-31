@@ -2,6 +2,8 @@
 
 Leaderboards and player statistics for any Godot game, plus the path from a game server to the TMC website's leaderboards.
 
+Requires Godot 4.7+.
+
 gs-leaderboard is a [GameSpice](https://gamespice.net) addon, MIT licensed, built with Claude Code and tested by a headless suite (`examples/leaderboard_selftest.tscn`). The games in [Zee's Games](https://zeesgames.com) are built on the GameSpice addons and run on live servers, and several of them post their boards through this one.
 
 ## In game
