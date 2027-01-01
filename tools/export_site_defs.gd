@@ -18,7 +18,7 @@ func _init() -> void:
 	for b in boards:
 		var valid := (b as GSLeaderboardDef).validate()
 		if not valid.ok:
-			printerr("export_site_defs: board invalid: %s" % valid.message)
+			printerr("export_site_defs: board invalid: %s" % valid.error.message)
 			quit(2)
 			return
 	var text := JSON.stringify(GSLeaderboardDef.to_site_defs(boards, int(args.get("game", 0))), "\t", false) + "\n"
