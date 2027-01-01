@@ -26,6 +26,7 @@ func put(_entry: GSLeaderboardEntry) -> GSResult:
 
 
 ## A page of a board, best first. Returns an [code]Array[GSLeaderboardEntry][/code].
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func page(
 	_board: GSLeaderboardDef, _offset: int = 0, _limit: int = 25
 ) -> GSResult:
@@ -39,6 +40,7 @@ func page(
 ## Absent is not an error: a player who has never played is the normal case, and
 ## making it a failure means every caller has to tell "no entry" from "the database is
 ## down" by inspecting an error code — which somebody will not do.
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func entry_for(
 	_board: GSLeaderboardDef, _player_id: StringName
 ) -> GSResult:
@@ -57,6 +59,7 @@ func count_on(_board: GSLeaderboardDef) -> GSResult:
 
 
 ## Removes a player's entry. For moderation.
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func remove(
 	_board: GSLeaderboardDef, _player_id: StringName
 ) -> GSResult:

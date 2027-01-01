@@ -77,6 +77,7 @@ static func stats_spec(table: String = DEFAULT_STATS_TABLE) -> Dictionary:
 
 
 ## Every schema change, in order, for GameSpice SQL's migrator. Step N brings version N to N+1.
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 static func migration_steps(
 	entries: String = DEFAULT_ENTRIES_TABLE, stats: String = DEFAULT_STATS_TABLE
 ) -> Array:

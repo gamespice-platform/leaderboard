@@ -90,6 +90,7 @@ func sort_board(board: GSLeaderboardDef) -> void:
 			entry.rank = i + 1
 
 
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func page(
 	board: GSLeaderboardDef, offset: int = 0, limit: int = 25
 ) -> GSResult:
@@ -105,6 +106,7 @@ func page(
 	return GSResult.success(out)
 
 
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func entry_for(
 	board: GSLeaderboardDef, player_id: StringName
 ) -> GSResult:

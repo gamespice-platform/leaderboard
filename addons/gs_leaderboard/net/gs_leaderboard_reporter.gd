@@ -103,6 +103,7 @@ func is_available() -> bool:
 ## queue is empty: a caller that sometimes blocks on a round trip and sometimes does
 ## not is one whose timing depends on the network, and the place this is called from
 ## is the end of a run.
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func queue_entry(
 	board: GSLeaderboardDef, entry: GSLeaderboardEntry
 ) -> void:

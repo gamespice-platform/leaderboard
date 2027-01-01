@@ -84,6 +84,7 @@ enum Kind {
 @export var running_total: bool = false
 
 
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 static func make(
 	p_id: StringName, p_kind: Kind, p_scope: Dictionary = {}
 ) -> GSLeaderboardDef:

@@ -200,6 +200,7 @@ func definitions() -> Array[GSLeaderboardDef]:
 ## [b]Only an improvement is written.[/b] The comparison uses the board's own
 ## ordering, which is why this goes through the manager rather than the store — a
 ## store has entries and an entry does not carry whether lower is better.
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func submit(
 	board_id: StringName,
 	scope: Dictionary,
@@ -244,6 +245,7 @@ func submit(
 
 
 ## [method submit], awaited, for any store — including one that reaches a database.
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func submit_async(
 	board_id: StringName,
 	scope: Dictionary,
@@ -284,6 +286,7 @@ func submit_async(
 
 ## Writes [param value] whether or not it beats the held one: a board whose newest value
 ## is the right one ([member GSLeaderboardDef.running_total]). Awaited, for any store.
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func replace_async(
 	board_id: StringName,
 	scope: Dictionary,
@@ -338,6 +341,7 @@ func _rank_written(board: GSLeaderboardDef, entry: GSLeaderboardEntry) -> void:
 
 
 ## The refusals both forms share: an unknown board, a non-finite value.
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func _prepare(
 	board_id: StringName, scope: Dictionary, player_id: StringName, value: float
 ) -> GSResult:
@@ -369,6 +373,7 @@ func _declare(board: GSLeaderboardDef) -> GSResult:
 	return GSResult.success(true)
 
 
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func _accepted(
 	board: GSLeaderboardDef, entry: GSLeaderboardEntry, previous: GSLeaderboardEntry
 ) -> GSResult:
@@ -395,6 +400,7 @@ func _synchronous_store(method: String) -> GSResult:
 
 
 ## A page of a board. Synchronous; see [method page_async].
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func page(
 	board_id: StringName,
 	scope: Dictionary = {},
@@ -418,6 +424,7 @@ func page(
 
 
 ## [method page], awaited, for any store.
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func page_async(
 	board_id: StringName,
 	scope: Dictionary = {},
@@ -441,6 +448,7 @@ func page_async(
 
 ## A player's entry on a board, or a success carrying null. Synchronous; see
 ## [method entry_for_async].
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func entry_for(
 	board_id: StringName, scope: Dictionary, player_id: StringName
 ) -> GSResult:
@@ -459,6 +467,7 @@ func entry_for(
 
 
 ## [method entry_for], awaited, for any store.
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func entry_for_async(
 	board_id: StringName, scope: Dictionary, player_id: StringName
 ) -> GSResult:
@@ -500,6 +509,7 @@ func stats_for(player_id: StringName) -> GSResult:
 ## is one number ordered, and this is how one becomes the other. Reads the total from
 ## the store rather than taking a value, so a board built this way always agrees with
 ## the counter it is derived from.
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 func publish_stat(
 	board_id: StringName,
 	scope: Dictionary,

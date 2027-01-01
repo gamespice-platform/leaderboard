@@ -38,6 +38,7 @@ var set_at: int = 0
 var meta: Dictionary = {}
 
 
+# hot-script: rules runs on a stored record: load, save or query. Per-tick work here: WRITE IT IN RUST.
 static func make(
 	p_board: String,
 	p_player: StringName,
