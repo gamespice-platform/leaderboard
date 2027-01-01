@@ -88,8 +88,8 @@ addons/gs_leaderboard/store/gs_leaderboard_store_backbone.gd::entry_for::dynamic
 addons/gs_leaderboard/store/gs_leaderboard_store_backbone.gd::is_available::dynamic_call	1
 addons/gs_leaderboard/store/gs_leaderboard_store_backbone.gd::page::alloc	2
 addons/gs_leaderboard/store/gs_leaderboard_store_backbone.gd::page::dynamic_call	1
-addons/gs_leaderboard/store/gs_leaderboard_store_backbone.gd::put::alloc	3
-addons/gs_leaderboard/store/gs_leaderboard_store_backbone.gd::put::dynamic_call	2
+addons/gs_leaderboard/store/gs_leaderboard_store_backbone.gd::put::alloc	2
+addons/gs_leaderboard/store/gs_leaderboard_store_backbone.gd::put::dynamic_call	1
 addons/gs_leaderboard/store/gs_leaderboard_store_backbone.gd::put::string_build	1
 addons/gs_leaderboard/store/gs_leaderboard_store_backbone.gd::split_key::alloc	2
 addons/gs_leaderboard/store/gs_leaderboard_store_backbone.gd::split_key::untyped_array	1
@@ -129,7 +129,7 @@ addons/gs_leaderboard/testing/gs_leaderboard_fake_site.gd::_row::alloc	1
 addons/gs_leaderboard/testing/gs_leaderboard_fake_site.gd::_row::untyped_array	2
 addons/gs_leaderboard/testing/gs_leaderboard_fake_site.gd::get_integration::untyped_array	1
 addons/gs_leaderboard/testing/gs_leaderboard_fake_site.gd::handle::alloc	13
-addons/gs_leaderboard/testing/gs_leaderboard_fake_site.gd::handle::dynamic_call	3
+addons/gs_leaderboard/testing/gs_leaderboard_fake_site.gd::handle::dynamic_call	1
 addons/gs_leaderboard/testing/gs_leaderboard_fake_site.gd::handle::string_build	6
 addons/gs_leaderboard/testing/gs_leaderboard_fake_site.gd::handle::untyped_array	1
 addons/gs_leaderboard/testing/gs_leaderboard_fake_site.gd::post_integration::alloc	1
